@@ -26,23 +26,34 @@ type Stats struct {
 	ErrorDetails  []error
 }
 
+// Cipher 加密器接口，由具体的加密方式实现 (对称: crypto.SymmetricCipher, 非对称: crypto.AsymmetricCipher)
+type Cipher interface {
+	Encrypt(plaintext []byte) ([]byte, error)
+	Decrypt(ciphertext []byte) ([]byte, error)
+}
+
 // Processor 文件处理器
 type Processor struct {
 	rootPath    string
-	key         []byte
+	cipher      Cipher
 	workerCount int
 	stats       *Stats
 	dryRun      bool
 }
 
-// NewProcessor 创建新的处理器
+// NewProcessor 创建新的处理器 (对称加密，key为32字节派生密钥)
 func NewProcessor(rootPath string, key []byte, workerCount int, dryRun bool) *Processor {
+	return NewProcessorWithCipher(rootPath, crypto.NewSymmetricCipher(key), workerCount, dryRun)
+}
+
+// NewProcessorWithCipher 创建使用指定加密器的处理器
+func NewProcessorWithCipher(rootPath string, cipher Cipher, workerCount int, dryRun bool) *Processor {
 	if workerCount <= 0 {
 		workerCount = runtime.NumCPU()
 	}
 	return &Processor{
 		rootPath:    rootPath,
-		key:         key,
+		cipher:      cipher,
 		workerCount: workerCount,
 		dryRun:      dryRun,
 		stats: &Stats{
@@ -221,7 +232,7 @@ func (p *Processor) encryptFile(path string) error {
 	}
 
 	// 加密
-	encrypted, err := crypto.Encrypt(data, p.key)
+	encrypted, err := p.cipher.Encrypt(data)
 	if err != nil {
 		return fmt.Errorf("encrypt: %w", err)
 	}
@@ -254,7 +265,7 @@ func (p *Processor) decryptFile(path string) error {
 	}
 
 	// 解密
-	decrypted, err := crypto.Decrypt(data, p.key)
+	decrypted, err := p.cipher.Decrypt(data)
 	if err != nil {
 		return fmt.Errorf("decrypt: %w", err)
 	}
