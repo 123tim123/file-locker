@@ -36,6 +36,7 @@
 - 🔐 AES-256-GCM 认证加密，防篡改；每文件唯一随机 Nonce
 - 🔑 RSA-OAEP 混合加密：公钥加密、私钥解密，把公钥分发给他人即可让其加密文件，无需共享任何密钥
 - 🗝️ `keygen` 一键生成 RSA 密钥对 (PEM 格式，兼容 OpenSSL，2048-8192 位)
+- 🏷️ **文件类型过滤** (v1.2.0 新增)：`-types` 指定只处理某些扩展名 (可多个，如 `jpg,png,pdf`)，默认全部
 - 🔁 向后兼容：对称加密文件格式不变，v1.0 的旧文件无需转换即可解密
 
 **工程能力**
@@ -94,6 +95,18 @@ file-locker lock -key-file key.txt /path/to/important-files
 rm key.txt  # 使用后立即删除
 ```
 
+### 按文件类型加密 (-types)
+
+```bash
+# 只加密 jpg、png、pdf，其他文件不动
+file-locker lock -key "secret" -types jpg,png,pdf /path/to/mixed-folder
+
+# 解密时使用相同的 -types 只解密这些类型 (也可以省略，会跳过未加密的文件)
+file-locker unlock -key "secret" -types jpg,png,pdf /path/to/mixed-folder
+```
+
+扩展名不区分大小写 (`.jpg` 与 `.JPG` 等价)、可以带或不带前导点、自动去重；`-dry-run` 同样遵循过滤条件。
+
 ### 方式二：非对称加密 (公钥加密 / 私钥解密)
 
 ```bash
@@ -144,6 +157,7 @@ file-locker lock [选项] <目录>
   -key string       对称加密密钥 (与 -key-file、-pubkey 三选一)
   -key-file string  从文件读取对称密钥 (与 -key、-pubkey 三选一)
   -pubkey string    RSA 公钥 PEM 文件，使用非对称加密 (与 -key、-key-file 三选一)
+  -types string     只加密指定类型的文件，逗号分隔扩展名 (如 jpg,png,pdf；默认全部)
   -workers int      工作协程数 (默认: CPU 核心数)
   -dry-run          预览模式，不修改文件
   -force            跳过确认提示
@@ -159,6 +173,7 @@ file-locker unlock [选项] <目录>
   -key string       对称解密密钥 (与 -key-file、-privkey 三选一)
   -key-file string  从文件读取对称密钥 (与 -key、-privkey 三选一)
   -privkey string   RSA 私钥 PEM 文件，用于解密非对称加密的文件 (与 -key、-key-file 三选一)
+  -types string     只解密指定类型的文件，逗号分隔扩展名 (如 jpg,png,pdf；默认全部)
   -workers int      工作协程数 (默认: CPU 核心数)
   -dry-run          预览模式，不修改文件
   -force            跳过确认提示

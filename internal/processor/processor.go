@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -39,6 +40,7 @@ type Processor struct {
 	workerCount int
 	stats       *Stats
 	dryRun      bool
+	extensions  map[string]bool // 非空时只处理这些扩展名 (小写、带点) 的文件
 }
 
 // NewProcessor 创建新的处理器 (对称加密，key为32字节派生密钥)
@@ -47,19 +49,61 @@ func NewProcessor(rootPath string, key []byte, workerCount int, dryRun bool) *Pr
 }
 
 // NewProcessorWithCipher 创建使用指定加密器的处理器
-func NewProcessorWithCipher(rootPath string, cipher Cipher, workerCount int, dryRun bool) *Processor {
+// 可选传入扩展名列表 (如 "jpg"、".PDF") 只处理指定类型的文件，不传则处理全部文件
+func NewProcessorWithCipher(rootPath string, cipher Cipher, workerCount int, dryRun bool, extensions ...string) *Processor {
 	if workerCount <= 0 {
 		workerCount = runtime.NumCPU()
+	}
+	var extFilter map[string]bool
+	if len(extensions) > 0 {
+		extFilter = make(map[string]bool, len(extensions))
+		for _, ext := range extensions {
+			// 跳过空串和孤立的点，避免意外匹配到无扩展名的文件
+			if normalized := normalizeExt(ext); normalized != "" && normalized != "." {
+				extFilter[normalized] = true
+			}
+		}
 	}
 	return &Processor{
 		rootPath:    rootPath,
 		cipher:      cipher,
 		workerCount: workerCount,
 		dryRun:      dryRun,
+		extensions:  extFilter,
 		stats: &Stats{
 			StartTime: time.Now(),
 		},
 	}
+}
+
+// ParseExtensions 解析逗号分隔的扩展名列表 (如 "jpg, .png, PDF")，
+// 统一为小写、带点格式并去重；没有有效项时返回错误
+func ParseExtensions(spec string) ([]string, error) {
+	seen := make(map[string]bool)
+	var result []string
+	for _, part := range strings.Split(spec, ",") {
+		ext := normalizeExt(part)
+		if ext == "" || ext == "." {
+			continue
+		}
+		if !seen[ext] {
+			seen[ext] = true
+			result = append(result, ext)
+		}
+	}
+	if len(result) == 0 {
+		return nil, fmt.Errorf("no valid file types in %q (example: -types jpg,png,pdf)", spec)
+	}
+	return result, nil
+}
+
+// normalizeExt 统一扩展名格式: 去除空白、转小写、补前导点
+func normalizeExt(ext string) string {
+	ext = strings.ToLower(strings.TrimSpace(ext))
+	if ext != "" && ext[0] != '.' {
+		ext = "." + ext
+	}
+	return ext
 }
 
 // Process 加密/解密处理入口
@@ -164,6 +208,11 @@ func (p *Processor) collectFiles() ([]FileTask, error) {
 
 		// 跳过目录
 		if d.IsDir() {
+			return nil
+		}
+
+		// 扩展名过滤: 指定了文件类型时跳过不匹配的文件
+		if len(p.extensions) > 0 && !p.extensions[strings.ToLower(filepath.Ext(path))] {
 			return nil
 		}
 

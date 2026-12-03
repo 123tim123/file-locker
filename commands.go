@@ -20,6 +20,7 @@ func lockCommand(args []string) error {
 		key     = fs.String("key", "", "Encryption key (required for symmetric encryption)")
 		keyFile = fs.String("key-file", "", "Read key from file")
 		pubKey  = fs.String("pubkey", "", "RSA public key PEM file (asymmetric encryption, use -key/-key-file for symmetric)")
+		types   = fs.String("types", "", "Only encrypt files with these extensions, comma-separated (e.g. jpg,png,pdf); default: all files")
 		workers = fs.Int("workers", runtime.NumCPU(), "Number of worker goroutines")
 		dryRun  = fs.Bool("dry-run", false, "Show what would be done without making changes")
 		force   = fs.Bool("force", false, "Skip confirmation prompt")
@@ -44,6 +45,9 @@ Examples:
   file-locker keygen -out mykey
   file-locker lock -pubkey mykey_public.pem /path/to/folder
 
+  # 只加密指定类型 (jpg、png、pdf，其他文件不动)
+  file-locker lock -key "secret" -types jpg,png,pdf /path/to/folder
+
   file-locker lock -workers 8 -dry-run /path/to/folder
 `)
 	}
@@ -66,12 +70,24 @@ Examples:
 		return err
 	}
 
+	// 解析文件类型过滤 (未指定则处理全部文件)
+	var typeFilter []string
+	if *types != "" {
+		var err error
+		if typeFilter, err = processor.ParseExtensions(*types); err != nil {
+			return err
+		}
+	}
+
 	// 获取加密器
 	cipher, fingerprint, err := resolveCipher(true, *key, *keyFile, *pubKey)
 	if err != nil {
 		return err
 	}
 	fmt.Println(fingerprint)
+	if len(typeFilter) > 0 {
+		fmt.Printf("File types: %s\n", strings.Join(typeFilter, ", "))
+	}
 
 	// 确认提示
 	if !*force && !*dryRun && !confirmPrompt("encrypt", dir) {
@@ -79,7 +95,7 @@ Examples:
 	}
 
 	// 创建处理器并执行
-	proc := processor.NewProcessorWithCipher(dir, cipher, *workers, *dryRun)
+	proc := processor.NewProcessorWithCipher(dir, cipher, *workers, *dryRun, typeFilter...)
 	ctx := context.Background()
 
 	fmt.Printf("Starting encryption with %d workers...\n\n", *workers)
@@ -98,6 +114,7 @@ func unlockCommand(args []string) error {
 		key     = fs.String("key", "", "Decryption key (required for symmetric decryption)")
 		keyFile = fs.String("key-file", "", "Read key from file")
 		privKey = fs.String("privkey", "", "RSA private key PEM file (asymmetric decryption, use -key/-key-file for symmetric)")
+		types   = fs.String("types", "", "Only decrypt files with these extensions, comma-separated (e.g. jpg,png,pdf); default: all files")
 		workers = fs.Int("workers", runtime.NumCPU(), "Number of worker goroutines")
 		dryRun  = fs.Bool("dry-run", false, "Show what would be done without making changes")
 		force   = fs.Bool("force", false, "Skip confirmation prompt")
@@ -121,6 +138,9 @@ Examples:
   # 非对称解密 (使用私钥)
   file-locker unlock -privkey mykey_private.pem /path/to/folder
 
+  # 只解密指定类型 (与加密时的 -types 对应)
+  file-locker unlock -key "secret" -types jpg,png,pdf /path/to/folder
+
   file-locker unlock -workers 8 -dry-run /path/to/folder
 `)
 	}
@@ -143,12 +163,24 @@ Examples:
 		return err
 	}
 
+	// 解析文件类型过滤 (未指定则处理全部文件)
+	var typeFilter []string
+	if *types != "" {
+		var err error
+		if typeFilter, err = processor.ParseExtensions(*types); err != nil {
+			return err
+		}
+	}
+
 	// 获取加密器
 	cipher, fingerprint, err := resolveCipher(false, *key, *keyFile, *privKey)
 	if err != nil {
 		return err
 	}
 	fmt.Println(fingerprint)
+	if len(typeFilter) > 0 {
+		fmt.Printf("File types: %s\n", strings.Join(typeFilter, ", "))
+	}
 
 	// 确认提示
 	if !*force && !*dryRun && !confirmPrompt("decrypt", dir) {
@@ -156,7 +188,7 @@ Examples:
 	}
 
 	// 创建处理器并执行
-	proc := processor.NewProcessorWithCipher(dir, cipher, *workers, *dryRun)
+	proc := processor.NewProcessorWithCipher(dir, cipher, *workers, *dryRun, typeFilter...)
 	ctx := context.Background()
 
 	fmt.Printf("Starting decryption with %d workers...\n\n", *workers)

@@ -13,7 +13,7 @@ import (
 )
 
 var (
-	version   = "1.1.0"
+	version   = "1.2.0"
 	buildTime = "unknown"
 	gitCommit = "unknown"
 )
@@ -43,6 +43,9 @@ Examples:
   file-locker keygen -out mykey
   file-locker lock -pubkey mykey_public.pem /data/docs
   file-locker unlock -privkey mykey_private.pem /data/docs
+
+  # 只加密指定类型 (jpg、png，其他文件不动)
+  file-locker lock -key "secret" -types jpg,png /data/photos
 
   file-locker lock -workers 8 -dry-run /data/docs
 
